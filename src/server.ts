@@ -5,6 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { IterasClient } from "./iteras.js";
 import { registerIterasTools } from "./tools.js";
 import { renderLoginPage } from "./login-page.js";
+import { DEFAULT_ENV, baseUrlForEnv, normalizeEnv, type IterasEnv } from "./environments.js";
 import {
   ACCESS_TTL_SECONDS,
   mintAccessToken,
@@ -28,24 +29,48 @@ function origin(c: Context): string {
 }
 
 /**
- * Resolve the Iteras API key for an MCP request.
+ * Resolve the Iteras API key (and any environment bound to it) for a request.
  *
- * Primary path: a Bearer token issued by our OAuth flow (the Iteras key is
- * sealed inside it). Dev escape hatches: an explicit X-Iteras-Key header or the
- * ITERAS_API_KEY env var. A Bearer token that is present but invalid is a hard
- * failure — we do not silently fall through to the env key.
+ * Primary path: a Bearer token issued by our OAuth flow (the Iteras key and the
+ * environment the user chose at login are sealed inside it). Dev escape hatches:
+ * an explicit X-Iteras-Key header or the ITERAS_API_KEY env var. A Bearer token
+ * that is present but invalid is a hard failure — we do not silently fall
+ * through to the env key.
  */
-function resolveApiKey(c: Context): { key?: string; badToken?: boolean } {
+function resolveCredentials(c: Context): {
+  key?: string;
+  tokenEnv?: IterasEnv;
+  badToken?: boolean;
+} {
   const auth = c.req.header("authorization");
   if (auth?.toLowerCase().startsWith("bearer ")) {
     const token = auth.slice(7).trim();
-    const key = readAccessToken(token);
-    return key ? { key } : { badToken: true };
+    const r = readAccessToken(token);
+    return r ? { key: r.key, tokenEnv: normalizeEnv(r.env) } : { badToken: true };
   }
   const header = c.req.header("x-iteras-key");
   if (header) return { key: header };
   if (process.env.ITERAS_API_KEY) return { key: process.env.ITERAS_API_KEY };
   return {};
+}
+
+/**
+ * Resolve the Iteras environment for a request. An explicit `X-Iteras-Env`
+ * header or `?env=` query wins (and an unrecognized value is rejected), then any
+ * environment sealed into the OAuth token, then the server default.
+ *
+ * Returns `{ invalid }` when an explicit value was given but not understood.
+ */
+function resolveEnv(
+  c: Context,
+  tokenEnv?: IterasEnv,
+): { env?: IterasEnv; invalid?: string } {
+  const explicit = c.req.header("x-iteras-env") ?? c.req.query("env");
+  if (explicit) {
+    const env = normalizeEnv(explicit);
+    return env ? { env } : { invalid: explicit };
+  }
+  return { env: tokenEnv ?? DEFAULT_ENV };
 }
 
 function buildMcpServer(getClient: () => IterasClient): McpServer {
@@ -64,6 +89,12 @@ export function createApp(): Hono {
         "Unofficial MCP server for the Iteras subscription management API. Not affiliated with Iteras.",
       mcp_endpoint: "/mcp",
       authorization: `${origin(c)}/.well-known/oauth-authorization-server`,
+      environments: {
+        default: DEFAULT_ENV,
+        available: ["production", "test"],
+        select_via:
+          "X-Iteras-Env header or ?env= query (per request), or the picker on the OAuth login page",
+      },
       docs: "https://app.iteras.dk/api/docs/server/gettingstarted/",
     }),
   );
@@ -136,8 +167,10 @@ export function createApp(): Hono {
     const q = c.req.query();
     const error = validateAuthorizeParams(q);
     if (error) return c.text(error, 400);
+    const selectedEnv = normalizeEnv(q.env) ?? DEFAULT_ENV;
     return c.html(
       renderLoginPage({
+        selectedEnv,
         fields: {
           client_id: q.client_id ?? "",
           redirect_uri: q.redirect_uri ?? "",
@@ -166,21 +199,25 @@ export function createApp(): Hono {
     const paramError = validateAuthorizeParams(params);
     if (paramError) return c.text(paramError, 400);
 
+    const env = normalizeEnv(f("env")) ?? DEFAULT_ENV;
     const iterasKey = f("iteras_key").trim();
     const reshow = (error: string) =>
-      c.html(renderLoginPage({ fields: params, error }), 400);
+      c.html(renderLoginPage({ fields: params, selectedEnv: env, error }), 400);
 
     if (!iterasKey) return reshow("Please enter your Iteras API key.");
 
-    // Validate the key against Iteras before issuing a code.
+    // Validate the key against the chosen environment before issuing a code.
     try {
-      await new IterasClient({ apiKey: iterasKey, baseUrl: process.env.ITERAS_BASE_URL }).access();
+      await new IterasClient({ apiKey: iterasKey, baseUrl: baseUrlForEnv(env) }).access();
     } catch {
-      return reshow("That API key was rejected by Iteras. Check it and try again.");
+      return reshow(
+        `That API key was rejected by Iteras (${env}). Check the key and environment, then try again.`,
+      );
     }
 
     const code = mintAuthCode({
       iterasKey,
+      env,
       codeChallenge: params.code_challenge,
       redirectUri: params.redirect_uri,
       clientId: params.client_id,
@@ -209,22 +246,22 @@ export function createApp(): Hono {
         return tokenError(c, "invalid_grant", "PKCE verification failed.");
 
       return c.json({
-        access_token: mintAccessToken(code.iterasKey),
+        access_token: mintAccessToken(code.iterasKey, code.env),
         token_type: "Bearer",
         expires_in: ACCESS_TTL_SECONDS,
-        refresh_token: mintRefreshToken(code.iterasKey),
+        refresh_token: mintRefreshToken(code.iterasKey, code.env),
         scope: "iteras",
       });
     }
 
     if (grantType === "refresh_token") {
-      const iterasKey = readRefreshToken(f("refresh_token"));
-      if (!iterasKey) return tokenError(c, "invalid_grant", "Refresh token is invalid or expired.");
+      const r = readRefreshToken(f("refresh_token"));
+      if (!r) return tokenError(c, "invalid_grant", "Refresh token is invalid or expired.");
       return c.json({
-        access_token: mintAccessToken(iterasKey),
+        access_token: mintAccessToken(r.key, r.env),
         token_type: "Bearer",
         expires_in: ACCESS_TTL_SECONDS,
-        refresh_token: mintRefreshToken(iterasKey),
+        refresh_token: mintRefreshToken(r.key, r.env),
         scope: "iteras",
       });
     }
@@ -234,7 +271,7 @@ export function createApp(): Hono {
 
   // --- MCP endpoint --------------------------------------------------------
   app.all("/mcp", async (c) => {
-    const { key, badToken } = resolveApiKey(c);
+    const { key, tokenEnv, badToken } = resolveCredentials(c);
     if (!key) {
       // Point clients at the protected-resource metadata so they can start OAuth.
       c.header(
@@ -252,7 +289,18 @@ export function createApp(): Hono {
       );
     }
 
-    const client = new IterasClient({ apiKey: key, baseUrl: process.env.ITERAS_BASE_URL });
+    const { env, invalid } = resolveEnv(c, tokenEnv);
+    if (invalid) {
+      return c.json(
+        {
+          error: "invalid_environment",
+          error_description: `Unknown Iteras environment '${invalid}'. Use 'production' or 'test'.`,
+        },
+        400,
+      );
+    }
+
+    const client = new IterasClient({ apiKey: key, baseUrl: baseUrlForEnv(env!) });
     const server = buildMcpServer(() => client);
     const transport = new StreamableHTTPTransport();
     await server.connect(transport);

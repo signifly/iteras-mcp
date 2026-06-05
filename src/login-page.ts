@@ -16,12 +16,19 @@ export interface LoginPageParams {
   error?: string;
   /** Optional client name to display. */
   clientName?: string;
+  /** Pre-selected Iteras environment ("production" | "test"). */
+  selectedEnv?: string;
 }
 
-export function renderLoginPage({ fields, error, clientName }: LoginPageParams): string {
+export function renderLoginPage({ fields, error, clientName, selectedEnv }: LoginPageParams): string {
+  // `env` is chosen via the radio group below, so don't also emit it as hidden.
   const hidden = Object.entries(fields)
+    .filter(([k]) => k !== "env")
     .map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}" />`)
     .join("\n      ");
+
+  const env = selectedEnv === "test" ? "test" : "production";
+  const checked = (v: string) => (env === v ? " checked" : "");
 
   const who = clientName ? esc(clientName) : "An application";
 
@@ -67,6 +74,15 @@ export function renderLoginPage({ fields, error, clientName }: LoginPageParams):
       outline: none;
     }
     input:focus { border-color: #4c8dff; box-shadow: 0 0 0 3px rgba(76,141,255,.2); }
+    .envs { display: grid; gap: 8px; margin-bottom: 20px; }
+    .env {
+      display: flex; align-items: center; gap: 8px;
+      font-weight: 500; font-size: 14px;
+      padding: 10px 12px; border: 1px solid #2b3140; border-radius: 10px;
+      cursor: pointer;
+    }
+    .env span { color: #767f8e; font-size: 12px; margin-left: auto; }
+    .env:has(input:checked) { border-color: #4c8dff; background: rgba(76,141,255,.08); }
     .hint { font-size: 12px; color: #767f8e; margin-top: 8px; }
     .hint a { color: #6ea8ff; }
     button {
@@ -101,6 +117,11 @@ export function renderLoginPage({ fields, error, clientName }: LoginPageParams):
     ${error ? `<div class="error">${esc(error)}</div>` : ""}
     <form method="post" action="/authorize">
       ${hidden}
+      <label>Environment</label>
+      <div class="envs">
+        <label class="env"><input type="radio" name="env" value="production"${checked("production")} /> Production <span>app.iteras.dk</span></label>
+        <label class="env"><input type="radio" name="env" value="test"${checked("test")} /> Test <span>app-test.iteras.dk</span></label>
+      </div>
       <label for="iteras_key">Iteras API key</label>
       <input id="iteras_key" name="iteras_key" type="password" autocomplete="off" autofocus placeholder="X-Iteras-Key value" />
       <div class="hint">Find this in your Iteras account under API access settings.</div>

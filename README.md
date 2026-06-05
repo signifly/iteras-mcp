@@ -101,13 +101,45 @@ A request carrying an `Authorization: Bearer` token that fails to decode is
 rejected with `401 invalid_token` — it does **not** silently fall back to the env
 key.
 
+## Environments (production / test)
+
+Iteras runs the same API on two hosts, and (per Iteras) typically the same login
+/ API key works on both:
+
+| Environment | Base URL |
+| --- | --- |
+| `production` (default) | `https://app.iteras.dk/api/` |
+| `test` | `https://app-test.iteras.dk/api/` |
+
+A single deployment serves both. Pick the environment **per connection**:
+
+- **Header**: `X-Iteras-Env: test` (or `production`). Works with Claude Code's
+  `--header` and any header-capable client.
+- **Query**: `…/mcp?env=test`. Handy for URL-only clients.
+- **OAuth login page**: a Production/Test radio; the choice is sealed into the
+  access token, so the connection stays bound to it (great for claude.ai, which
+  connects by URL only). An explicit header/query still overrides it.
+
+The API key is validated against the **selected** environment at login, so a
+wrong key/environment pairing fails immediately. An unrecognized environment
+returns `400 invalid_environment`.
+
+```bash
+# Claude Code: one entry per environment
+claude mcp add iteras       https://<deployment>/mcp --header "X-Iteras-Key: PROD_KEY"
+claude mcp add iteras-test  https://<deployment>/mcp --header "X-Iteras-Key: TEST_KEY" --header "X-Iteras-Env: test"
+```
+
 ## Environment variables
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `OAUTH_SECRET` | Yes (prod) | Secret used to seal/verify OAuth tokens. Use a long random string. If unset, an insecure dev fallback is used and a warning is logged. |
 | `ITERAS_API_KEY` | No | Single-tenant default key (skips OAuth). Leave unset for multi-tenant OAuth deployments. |
-| `ITERAS_BASE_URL` | No | Override the API base (default `https://app.iteras.dk/api/`). |
+| `ITERAS_DEFAULT_ENV` | No | Default environment when a request doesn't specify one (`production` \| `test`, default `production`). |
+| `ITERAS_PROD_BASE_URL` | No | Override the production base URL (default `https://app.iteras.dk/api/`). |
+| `ITERAS_TEST_BASE_URL` | No | Override the test base URL (default `https://app-test.iteras.dk/api/`). |
+| `ITERAS_BASE_URL` | No | Hard override — if set, ALL requests use it regardless of the selected environment. |
 
 ## Local development
 

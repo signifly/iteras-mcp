@@ -42,6 +42,8 @@ interface Sealed {
   exp: number;
   /** Iteras API key (code/access/refresh). */
   k?: string;
+  /** Iteras environment the credential is bound to (code/access/refresh). */
+  e?: string;
   /** PKCE code_challenge (code). */
   cc?: string;
   /** redirect_uri the code was issued for (code). */
@@ -98,6 +100,7 @@ export function readClient(clientId: string): { redirectUris: string[] } | null 
 
 export function mintAuthCode(args: {
   iterasKey: string;
+  env: string;
   codeChallenge: string;
   redirectUri: string;
   clientId: string;
@@ -105,6 +108,7 @@ export function mintAuthCode(args: {
   return seal({
     p: "code",
     k: args.iterasKey,
+    e: args.env,
     cc: args.codeChallenge,
     ru: args.redirectUri,
     ci: args.clientId,
@@ -114,32 +118,35 @@ export function mintAuthCode(args: {
 
 export function readAuthCode(code: string): {
   iterasKey: string;
+  env?: string;
   codeChallenge: string;
   redirectUri: string;
   clientId: string;
 } | null {
   const p = open(code, "code");
   if (!p?.k || !p.cc || !p.ru || !p.ci) return null;
-  return { iterasKey: p.k, codeChallenge: p.cc, redirectUri: p.ru, clientId: p.ci };
+  return { iterasKey: p.k, env: p.e, codeChallenge: p.cc, redirectUri: p.ru, clientId: p.ci };
 }
 
 // --- Access & refresh tokens ----------------------------------------------
 
-export function mintAccessToken(iterasKey: string): string {
-  return seal({ p: "access", k: iterasKey, exp: Date.now() + ACCESS_TTL_MS });
+export function mintAccessToken(iterasKey: string, env?: string): string {
+  return seal({ p: "access", k: iterasKey, e: env, exp: Date.now() + ACCESS_TTL_MS });
 }
 
-export function mintRefreshToken(iterasKey: string): string {
-  return seal({ p: "refresh", k: iterasKey, exp: Date.now() + REFRESH_TTL_MS });
+export function mintRefreshToken(iterasKey: string, env?: string): string {
+  return seal({ p: "refresh", k: iterasKey, e: env, exp: Date.now() + REFRESH_TTL_MS });
 }
 
-/** Recover the Iteras key from a Bearer access token. Returns null if invalid. */
-export function readAccessToken(token: string): string | null {
-  return open(token, "access")?.k ?? null;
+/** Recover the Iteras key + bound environment from a Bearer access token. */
+export function readAccessToken(token: string): { key: string; env?: string } | null {
+  const p = open(token, "access");
+  return p?.k ? { key: p.k, env: p.e } : null;
 }
 
-export function readRefreshToken(token: string): string | null {
-  return open(token, "refresh")?.k ?? null;
+export function readRefreshToken(token: string): { key: string; env?: string } | null {
+  const p = open(token, "refresh");
+  return p?.k ? { key: p.k, env: p.e } : null;
 }
 
 export const ACCESS_TTL_SECONDS = Math.floor(ACCESS_TTL_MS / 1000);
