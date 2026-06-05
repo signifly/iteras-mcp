@@ -1,0 +1,47 @@
+{
+  "name": "iteras-mcp",
+  "version": "0.1.0",
+  "description": "Unofficial Model Context Protocol server for the Iteras subscription management API, built with Hono and deployable on Vercel. Not affiliated with Iteras.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "author": "Casper Juel <cj@signifly.com>",
+  "homepage": "https://github.com/signifly/iteras-mcp#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/signifly/iteras-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/signifly/iteras-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "iteras",
+    "subscription",
+    "hono",
+    "vercel",
+    "oauth"
+  ],
+  "scripts": {
+    "dev": "tsx watch src/dev.ts",
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "start": "tsx src/dev.ts"
+  },
+  "dependencies": {
+    "@hono/mcp": "^0.1.5",
+    "@modelcontextprotocol/sdk": "^1.13.0",
+    "hono": "^4.7.10",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@hono/node-server": "^1.14.0",
+    "@types/node": "^22.15.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

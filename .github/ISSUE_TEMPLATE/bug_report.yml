@@ -1,0 +1,47 @@
+name: Bug report
+description: Something isn't working as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please **do not include any API keys, OAuth secrets, or customer data** in this report.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected instead.
+      placeholder: When I call tool X with ..., I get ...
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Connect with ...
+        2. Call tool ...
+        3. See error ...
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: MCP client
+      options:
+        - Claude Code
+        - claude.ai / Claude Desktop
+        - Other / custom
+    validations:
+      required: true
+  - type: input
+    id: deployment
+    attributes:
+      label: Where is it running?
+      placeholder: Vercel / local dev / other
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Redact any secrets. Code blocks are rendered automatically.
+      render: shell

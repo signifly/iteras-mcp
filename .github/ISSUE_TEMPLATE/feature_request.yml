@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest an improvement or a new Iteras capability to expose
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      placeholder: I want the agent to be able to ...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: If it maps to an Iteras API endpoint, link the relevant docs page.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

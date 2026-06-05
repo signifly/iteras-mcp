@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Iteras API documentation
+    url: https://app.iteras.dk/api/docs/server/gettingstarted/
+    about: Official Iteras server API docs. This project is unofficial and not affiliated with Iteras.
+  - name: Report a security issue
+    url: https://github.com/signifly/iteras-mcp/security/advisories/new
+    about: Please report vulnerabilities privately, not as public issues.
