@@ -33,7 +33,7 @@
     "@hono/mcp": "^0.1.5",
     "@modelcontextprotocol/sdk": "^1.13.0",
     "hono": "^4.7.10",
-    "zod": "^3.25.0"
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@hono/node-server": "^1.14.0",
