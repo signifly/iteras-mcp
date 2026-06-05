@@ -30,7 +30,7 @@
     "start": "tsx src/dev.ts"
   },
   "dependencies": {
-    "@hono/mcp": "^0.1.5",
+    "@hono/mcp": "^0.3.0",
     "@modelcontextprotocol/sdk": "^1.13.0",
     "hono": "^4.7.10",
     "zod": "^3.25.0"
