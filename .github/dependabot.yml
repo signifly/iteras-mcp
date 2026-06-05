@@ -8,9 +8,18 @@ updates:
     commit-message:
       prefix: "chore"
       include: scope
+    # Supply-chain hardening: don't propose a version until it has been public
+    # for at least 2 days, giving time for malicious releases to be caught and
+    # yanked. Major bumps get a longer window.
+    cooldown:
+      default-days: 2
+      semver-major-days: 5
+
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: weekly
     commit-message:
       prefix: "chore"
+    cooldown:
+      default-days: 2

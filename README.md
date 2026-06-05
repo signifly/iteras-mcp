@@ -21,7 +21,7 @@ redirect-back experience, without ever copy-pasting a raw key into a config file
 
 ## What it can do
 
-31 tools covering the full documented Iteras server API:
+32 tools covering the full documented Iteras server API:
 
 - **Customers** — read (all `fields` sub-resources), create, update, delete, authenticate
 - **Subscriptions** — create, update, switch plan, cancel, restart
