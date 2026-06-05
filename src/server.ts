@@ -55,22 +55,36 @@ function resolveCredentials(c: Context): {
 }
 
 /**
- * Resolve the Iteras environment for a request. An explicit `X-Iteras-Env`
- * header or `?env=` query wins (and an unrecognized value is rejected), then any
- * environment sealed into the OAuth token, then the server default.
+ * Resolve the Iteras environment for a request. Precedence:
+ *   explicit `X-Iteras-Env` header / `?env=` query  (unrecognized → rejected)
+ *   → the `/mcp/<env>` path segment
+ *   → the environment sealed into the OAuth token
+ *   → the server default.
  *
- * Returns `{ invalid }` when an explicit value was given but not understood.
+ * Returns `{ invalid }` when an explicit header/query value was not understood.
  */
 function resolveEnv(
   c: Context,
-  tokenEnv?: IterasEnv,
+  opts: { pathEnv?: IterasEnv; tokenEnv?: IterasEnv } = {},
 ): { env?: IterasEnv; invalid?: string } {
   const explicit = c.req.header("x-iteras-env") ?? c.req.query("env");
   if (explicit) {
     const env = normalizeEnv(explicit);
     return env ? { env } : { invalid: explicit };
   }
-  return { env: tokenEnv ?? DEFAULT_ENV };
+  return { env: opts.pathEnv ?? opts.tokenEnv ?? DEFAULT_ENV };
+}
+
+/** Extract the environment from a resource URL like `https://host/mcp/test`. */
+function envFromResource(resource?: string): IterasEnv | undefined {
+  if (!resource) return undefined;
+  try {
+    const path = new URL(resource).pathname.replace(/\/+$/, "");
+    const m = path.match(/\/mcp\/([^/]+)$/);
+    return m ? normalizeEnv(m[1]) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function buildMcpServer(getClient: () => IterasClient): McpServer {
@@ -92,8 +106,13 @@ export function createApp(): Hono {
       environments: {
         default: DEFAULT_ENV,
         available: ["production", "test"],
+        endpoints: {
+          default: "/mcp",
+          production: "/mcp/production",
+          test: "/mcp/test",
+        },
         select_via:
-          "X-Iteras-Env header or ?env= query (per request), or the picker on the OAuth login page",
+          "the /mcp/<env> URL, the X-Iteras-Env header or ?env= query, or the picker on the OAuth login page",
       },
       docs: "https://app.iteras.dk/api/docs/server/gettingstarted/",
     }),
@@ -102,16 +121,22 @@ export function createApp(): Hono {
   app.get("/health", (c) => c.json({ status: "ok" }));
 
   // --- OAuth: discovery metadata ------------------------------------------
-  // Protected Resource Metadata (RFC 9728). Served at the bare path and the
-  // resource-suffixed path some clients probe.
-  const protectedResourceMetadata = (c: Context) =>
+  // Protected Resource Metadata (RFC 9728). One per resource path so that
+  // /mcp and /mcp/<env> each advertise their own resource — letting OAuth bind
+  // the chosen environment from the connection URL alone.
+  const protectedResourceMetadata = (resourcePath: string) => (c: Context) =>
     c.json({
-      resource: `${origin(c)}/mcp`,
+      resource: `${origin(c)}${resourcePath}`,
       authorization_servers: [origin(c)],
       bearer_methods_supported: ["header"],
     });
-  app.get("/.well-known/oauth-protected-resource", protectedResourceMetadata);
-  app.get("/.well-known/oauth-protected-resource/mcp", protectedResourceMetadata);
+  app.get("/.well-known/oauth-protected-resource", protectedResourceMetadata("/mcp"));
+  app.get("/.well-known/oauth-protected-resource/mcp", protectedResourceMetadata("/mcp"));
+  app.get("/.well-known/oauth-protected-resource/mcp/:env", (c) => {
+    const env = normalizeEnv(c.req.param("env"));
+    if (!env) return c.json({ error: "not_found" }, 404);
+    return protectedResourceMetadata(`/mcp/${env}`)(c);
+  });
 
   // Authorization Server Metadata (RFC 8414).
   app.get("/.well-known/oauth-authorization-server", (c) => {
@@ -167,7 +192,7 @@ export function createApp(): Hono {
     const q = c.req.query();
     const error = validateAuthorizeParams(q);
     if (error) return c.text(error, 400);
-    const selectedEnv = normalizeEnv(q.env) ?? DEFAULT_ENV;
+    const selectedEnv = normalizeEnv(q.env) ?? envFromResource(q.resource) ?? DEFAULT_ENV;
     return c.html(
       renderLoginPage({
         selectedEnv,
@@ -270,13 +295,18 @@ export function createApp(): Hono {
   });
 
   // --- MCP endpoint --------------------------------------------------------
-  app.all("/mcp", async (c) => {
+  // Available at /mcp (environment via header/query/token/default) and at
+  // /mcp/<env> (environment pinned by the URL — register two client connections
+  // to use production and test at the same time).
+  const handleMcp = async (c: Context, pathEnv?: IterasEnv) => {
     const { key, tokenEnv, badToken } = resolveCredentials(c);
     if (!key) {
-      // Point clients at the protected-resource metadata so they can start OAuth.
+      // Point clients at the matching protected-resource metadata so OAuth can
+      // bind the right environment from the connection URL.
+      const metaSuffix = pathEnv ? `/mcp/${pathEnv}` : "";
       c.header(
         "WWW-Authenticate",
-        `Bearer resource_metadata="${origin(c)}/.well-known/oauth-protected-resource"`,
+        `Bearer resource_metadata="${origin(c)}/.well-known/oauth-protected-resource${metaSuffix}"`,
       );
       return c.json(
         {
@@ -289,7 +319,7 @@ export function createApp(): Hono {
       );
     }
 
-    const { env, invalid } = resolveEnv(c, tokenEnv);
+    const { env, invalid } = resolveEnv(c, { pathEnv, tokenEnv });
     if (invalid) {
       return c.json(
         {
@@ -306,6 +336,22 @@ export function createApp(): Hono {
     await server.connect(transport);
     const res = await transport.handleRequest(c);
     return res ?? c.body(null, 204);
+  };
+
+  app.all("/mcp", (c) => handleMcp(c));
+  app.all("/mcp/:env", (c) => {
+    const raw = c.req.param("env");
+    const pathEnv = normalizeEnv(raw);
+    if (!pathEnv) {
+      return c.json(
+        {
+          error: "invalid_environment",
+          error_description: `Unknown Iteras environment '${raw}'. Use 'production' or 'test'.`,
+        },
+        400,
+      );
+    }
+    return handleMcp(c, pathEnv);
   });
 
   return app;

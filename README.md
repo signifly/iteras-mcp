@@ -111,24 +111,40 @@ Iteras runs the same API on two hosts, and (per Iteras) typically the same login
 | `production` (default) | `https://app.iteras.dk/api/` |
 | `test` | `https://app-test.iteras.dk/api/` |
 
-A single deployment serves both. Pick the environment **per connection**:
+A single deployment serves both, and each environment has its own URL:
 
-- **Header**: `X-Iteras-Env: test` (or `production`). Works with Claude Code's
-  `--header` and any header-capable client.
-- **Query**: `…/mcp?env=test`. Handy for URL-only clients.
-- **OAuth login page**: a Production/Test radio; the choice is sealed into the
-  access token, so the connection stays bound to it (great for claude.ai, which
-  connects by URL only). An explicit header/query still overrides it.
+| Environment | MCP URL |
+| --- | --- |
+| default (resolves via header/query/token/default) | `https://<deployment>/mcp` |
+| production | `https://<deployment>/mcp/production` |
+| test | `https://<deployment>/mcp/test` |
 
-The API key is validated against the **selected** environment at login, so a
-wrong key/environment pairing fails immediately. An unrecognized environment
-returns `400 invalid_environment`.
+### Using both environments at the same time
+
+An MCP *connection* is bound to one environment — by design, so every tool call
+is unambiguous about which host it hits. To work with production **and** test
+simultaneously, register **two connections**, one per environment URL:
 
 ```bash
-# Claude Code: one entry per environment
-claude mcp add iteras       https://<deployment>/mcp --header "X-Iteras-Key: PROD_KEY"
-claude mcp add iteras-test  https://<deployment>/mcp --header "X-Iteras-Key: TEST_KEY" --header "X-Iteras-Env: test"
+claude mcp add iteras       https://<deployment>/mcp/production --header "X-Iteras-Key: PROD_KEY"
+claude mcp add iteras-test  https://<deployment>/mcp/test       --header "X-Iteras-Key: TEST_KEY"
 ```
+
+Both stay connected at once; the client namespaces their tools
+(`mcp__iteras__…` vs `mcp__iteras-test__…`), so there's no collision.
+
+### How the environment is selected (precedence)
+
+1. **`X-Iteras-Env: test` header** or **`?env=test` query** — overrides everything.
+2. **The `/mcp/<env>` URL** — pins the connection (works for URL-only clients
+   like claude.ai Custom Connectors; the OAuth flow binds the env from the URL).
+3. **OAuth token** — the Production/Test choice on the login page is sealed into
+   the token.
+4. **Server default** (`ITERAS_DEFAULT_ENV`, default `production`).
+
+The API key is validated against the **selected** environment at OAuth login, so
+a wrong key/environment pairing fails immediately. An unrecognized environment
+returns `400 invalid_environment`.
 
 ## Environment variables
 
