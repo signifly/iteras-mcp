@@ -5,11 +5,13 @@ not affiliated with Iteras. Contributions are welcome.
 
 ## Getting started
 
+This project uses [pnpm](https://pnpm.io).
+
 ```bash
-npm install
+pnpm install
 cp .env.example .env     # optional: ITERAS_API_KEY / OAUTH_SECRET
-npm run dev              # http://localhost:3000 (MCP at /mcp)
-npm run typecheck        # must pass before pushing
+pnpm dev                 # http://localhost:3000 (MCP at /mcp)
+pnpm run typecheck       # must pass before pushing
 ```
 
 ## Project layout
@@ -29,7 +31,7 @@ npm run typecheck        # must pass before pushing
 2. Register the tool in `src/tools.ts` with a clear `description` and a zod
    `inputSchema`. Mirror the parameter names and semantics from the
    [official Iteras docs](https://app.iteras.dk/api/docs/server/gettingstarted/).
-3. Run `npm run typecheck`.
+3. Run `pnpm run typecheck`.
 4. Update the tool table in `README.md`.
 
 ## Conventional Commits

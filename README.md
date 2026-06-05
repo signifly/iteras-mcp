@@ -112,9 +112,9 @@ key.
 ## Local development
 
 ```bash
-npm install
+pnpm install
 cp .env.example .env        # optionally set ITERAS_API_KEY / OAUTH_SECRET
-npm run dev                 # http://localhost:3000  (MCP at /mcp)
+pnpm dev                    # http://localhost:3000  (MCP at /mcp)
 ```
 
 Smoke test (header auth):
@@ -216,6 +216,18 @@ Or OAuth via Claude Code by omitting the header — it will run the browser flow
   keys fail at the screen rather than later.
 - Tokens carry the Iteras key encrypted; treat your deployment and its logs as
   sensitive regardless.
+
+### Supply-chain hardening
+
+- **pnpm `minimumReleaseAge`** (`pnpm-workspace.yaml`) refuses to install any
+  package version younger than 2 days (`2880` minutes) — at install time, for
+  direct *and* transitive dependencies — so a freshly published malicious
+  version can't be pulled in before it has had time to be caught and yanked.
+- **pnpm build-script blocking**: dependency install/postinstall scripts are
+  blocked by default; only packages in `onlyBuiltDependencies` (currently just
+  `esbuild`) may run them.
+- **Dependabot `cooldown`** (`.github/dependabot.yml`) applies the same 2-day
+  minimum (5 days for majors) to automated update PRs.
 
 ## License
 
