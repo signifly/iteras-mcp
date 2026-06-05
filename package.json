@@ -1,6 +1,6 @@
 {
   "name": "iteras-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Unofficial Model Context Protocol server for the Iteras subscription management API, built with Hono and deployable on Vercel. Not affiliated with Iteras.",
   "type": "module",
   "private": true,
