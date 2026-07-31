@@ -31,7 +31,7 @@
   },
   "dependencies": {
     "@hono/mcp": "^0.3.0",
-    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@modelcontextprotocol/sdk": "^1.30.0",
     "hono": "^4.12.23",
     "hono-rate-limiter": "^0.5.3",
     "zod": "^4.4.3"
